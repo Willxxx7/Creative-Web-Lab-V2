@@ -28,7 +28,7 @@ renderer.toneMappingExposure=1.25;
 const composer=new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
 const bloom=new UnrealBloomPass(new THREE.Vector2(1,1),studio?0:.65,.55,1.05);
-const dof=studio?new BokehPass(scene,camera,{focus:8,aperture:.012,maxblur:.008}):null;
+const dof=studio?new BokehPass(scene,camera,{focus:8,aperture:.004,maxblur:.004}):null;
 if(dof)composer.addPass(dof);
 composer.addPass(bloom);composer.addPass(new OutputPass());
 slider('Bloom',0,1.8,studio?0:.65,.05,v=>bloom.strength=v);
@@ -67,15 +67,22 @@ function product(){return world(({scene,camera,orbit,isActive,renderer,composer,
 camera.fov=35;camera.updateProjectionMatrix();camera.position.set(4.9,2.1,6.2);orbit.target.set(0,.75,0);renderer.toneMappingExposure=.8;scene.background=new THREE.Color(0x15171b);
 const car=new THREE.Group();scene.add(car);
 let autoFocus=true,manualFocus=8,focusOffset=0;
-const focusPoint=new THREE.Vector3(),viewPoint=new THREE.Vector3();
-function updateFocus(){camera.updateMatrixWorld();car.updateWorldMatrix(true,false);focusPoint.set(0,.75,0);car.localToWorld(focusPoint);viewPoint.copy(focusPoint).applyMatrix4(camera.matrixWorldInverse);dof.uniforms.focus.value=Math.max(.2,(autoFocus?-viewPoint.z:manualFocus)+focusOffset)}
+const focusPoint=new THREE.Vector3(),viewPoint=new THREE.Vector3(),focusBox=new THREE.Box3();
+const focusUniform={value:1.5};
+dof.materialBokeh.uniforms.focusWidth=focusUniform;
+const shader=dof.materialBokeh.fragmentShader;
+if(shader.includes('float factor = ( focus + viewZ );')){
+dof.materialBokeh.fragmentShader=shader.replace('uniform float focus;', 'uniform float focus; uniform float focusWidth;').replace('float factor = ( focus + viewZ );','float delta = focus + viewZ; float factor = sign(delta) * max(abs(delta)-focusWidth,0.0);');
+dof.materialBokeh.needsUpdate=true;
+}
+function updateFocus(){camera.updateMatrixWorld();car.updateWorldMatrix(true,true);focusBox.makeEmpty();car.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();focusBox.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse))}});if(focusBox.isEmpty())return;const near=-focusBox.max.z,far=-focusBox.min.z;dof.uniforms.focus.value=Math.max(.2,(autoFocus?(near+far)/2:manualFocus)+focusOffset);focusUniform.value=autoFocus?Math.max(.5,(far-near)/2+.25):.5}
 button('Cinematic depth of field',()=>{dof.enabled=!dof.enabled});
 button('Auto / manual focus',()=>{autoFocus=!autoFocus});
 slider('Focus distance',1,30,8,.1,v=>{manualFocus=v;autoFocus=false});
 slider('Focus offset',-3,3,0,.1,v=>focusOffset=v);
-slider('Lens aperture (blur)',0,.05,.012,.001,v=>dof.uniforms.aperture.value=v);
-slider('Maximum blur',0,.025,.008,.001,v=>dof.uniforms.maxblur.value=v);
-button('Cinematic portrait',()=>{dof.enabled=true;autoFocus=true;focusOffset=0;dof.uniforms.aperture.value=.012;dof.uniforms.maxblur.value=.008});
+slider('Lens aperture (blur)',0,.05,.004,.001,v=>dof.uniforms.aperture.value=v);
+slider('Maximum blur',0,.025,.004,.001,v=>dof.uniforms.maxblur.value=v);
+button('Cinematic portrait',()=>{dof.enabled=true;autoFocus=true;focusOffset=0;dof.uniforms.aperture.value=.004;dof.uniforms.maxblur.value=.004});
 button('Sharp inspection',()=>{dof.enabled=false});
 let headlightsOn=true,tailLightsOn=true,headGlow=12,tailGlow=8;
 const beamGroup=new THREE.Group();car.add(beamGroup);
