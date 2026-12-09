@@ -57,7 +57,39 @@ positions[i].lerp(new THREE.Vector3(x,y,z),dt===0?1:Math.min(1,dt*5));dummy.posi
 m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
 tick(0,0);return tick})}
 function solar(){return world(({scene})=>{let speed=1;slider('Orbit speed',0,3,1,.1,v=>speed=v);const sun=mesh(new THREE.SphereGeometry(1.5,48,32),0xffbb55);sun.material.emissive.setHex(0xff7711);scene.add(sun);const planets=Array.from({length:6},(_,i)=>{const p=mesh(new THREE.SphereGeometry(.25+i*.09,32,24),[0x9ca9ba,0xf0a760,0x32aaff,0xe35e44,0xc9a67b,0x8fe6de][i]);scene.add(p);return p});let phase=0;return(t,dt)=>{phase+=dt*speed;planets.forEach((p,i)=>{const r=2.5+i*1.25;p.position.set(Math.cos(phase/(i+1))*r,0,Math.sin(phase/(i+1))*r);p.rotation.y+=dt})}})}
-function product(){return world(({scene})=>{const body=mesh(new THREE.BoxGeometry(5,1,2.4),0x00bcd4,.8);body.position.y=.8;scene.add(body);const cabin=mesh(new THREE.BoxGeometry(2.4,.8,1.9),0x263e59,.5);cabin.position.set(-.3,1.6,0);scene.add(cabin);for(const x of [-1.6,1.6])for(const z of [-1.2,1.2]){const w=mesh(new THREE.CylinderGeometry(.65,.65,.45,32),0x151515);w.rotation.x=Math.PI/2;w.position.set(x,.5,z);scene.add(w)}for(const [n,c] of [['Cyan',0x00bcd4],['Crimson',0xdd3355],['Gold',0xe7b45c]])button(n,()=>body.material.color.setHex(c));slider('Roughness',0,1,.24,.01,v=>body.material.roughness=v);scene.add(new THREE.GridHelper(20,20));})}
+function product(){return world(({scene,camera,orbit})=>{
+camera.position.set(8,4,9);orbit.target.set(0,.85,0);
+const car=new THREE.Group();scene.add(car);
+const paint=new THREE.MeshPhysicalMaterial({color:0xffa500,metalness:.65,roughness:.19,clearcoat:1,clearcoatRoughness:.1});
+const black=new THREE.MeshStandardMaterial({color:0x11151b,roughness:.35,metalness:.3});
+const glass=new THREE.MeshPhysicalMaterial({color:0x182a3a,metalness:.6,roughness:.12,clearcoat:1});
+const lamp=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xcceeff,emissiveIntensity:3});
+const red=new THREE.MeshStandardMaterial({color:0xff1122,emissive:0xff0011,emissiveIntensity:2});
+function shell(sections,material){const v=[],idx=[];for(const [x,w,low,high,topW] of sections)v.push(x,low,-w,x,low,w,x,high,topW,x,high,-topW);for(let i=0;i<sections.length-1;i++)for(let j=0;j<4;j++){const p=i*4+j,q=i*4+(j+1)%4;idx.push(p,q,q+4,p,q+4,p+4)}const k=(sections.length-1)*4;idx.push(0,3,2,0,2,1,k,k+1,k+2,k,k+2,k+3);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,material);material.side=THREE.DoubleSide;car.add(m);return m}
+shell([[-2.65,.98,.32,.57,.85],[-2.25,1.12,.28,.75,.95],[-1.35,1.18,.32,.94,1.03],[.65,1.15,.32,.98,1.02],[1.65,1.22,.32,1.04,1.08],[2.48,1.12,.35,.86,.97]],paint);
+shell([[-1.42,.82,.88,.91,.8],[-.55,.84,.94,1.61,.65],[.65,.84,.98,1.65,.65],[1.48,.91,1.0,1.05,.82]],glass);
+shell([[-.55,.65,1.60,1.65,.64],[.65,.65,1.64,1.69,.64]],paint);
+function box(x,y,z,w,h,d,mat,rot=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.rotation.y=rot;car.add(m);return m}
+box(-2.48,.29,0,.48,.13,2.16,black);box(2.39,.32,0,.45,.22,2.12,black);
+for(const side of [-1,1]){
+box(-2.38,.67,side*.77,.48,.065,.32,lamp,side*.28);
+box(2.49,.78,side*.76,.055,.11,.55,red);
+box(.68,.65,side*1.14,.75,.29,.045,black,side*.08);
+box(-.75,1.12,side*1.04,.28,.13,.35,paint);
+for(const x of [-1.72,1.65]){
+const wheel=new THREE.Group();wheel.position.set(x,.53,side*1.16);car.add(wheel);
+const tyre=new THREE.Mesh(new THREE.CylinderGeometry(.53,.53,.38,48),black);tyre.rotation.x=Math.PI/2;wheel.add(tyre);
+const rim=new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.04,48),new THREE.MeshStandardMaterial({color:0xadb6c2,metalness:1,roughness:.23}));rim.rotation.x=Math.PI/2;rim.position.z=side*.205;wheel.add(rim);
+for(let i=0;i<10;i++){const spoke=new THREE.Mesh(new THREE.BoxGeometry(.055,.68,.035),black);spoke.rotation.z=i*Math.PI/10;spoke.position.z=side*.233;wheel.add(spoke)}
+const hub=new THREE.Mesh(new THREE.SphereGeometry(.11,16,12),paint);hub.position.z=side*.25;wheel.add(hub);
+}}
+box(2.02,1.12,-.68,.13,.45,.12,black);box(2.02,1.12,.68,.13,.45,.12,black);box(2.05,1.36,0,.48,.085,2.02,paint);
+const platform=new THREE.Mesh(new THREE.CylinderGeometry(4.5,4.7,.24,96),new THREE.MeshStandardMaterial({color:0x202b3b,metalness:.65,roughness:.28}));platform.position.y=-.13;scene.add(platform);
+const ring=new THREE.Mesh(new THREE.TorusGeometry(4.35,.035,12,128),new THREE.MeshStandardMaterial({color:0x66ccff,emissive:0x33aaff,emissiveIntensity:3}));ring.rotation.x=Math.PI/2;ring.position.y=.015;scene.add(ring);
+for(const [c,x,z] of [[0x66bbff,5,5],[0xff9955,-5,-4]]){const l=new THREE.PointLight(c,100,25);l.position.set(x,5,z);scene.add(l)}
+for(const [n,c] of [['Arancio orange',0xff8500],['Verde green',0x79e000],['Giallo yellow',0xffd000],['Rosso red',0xe51c30],['Nero black',0x15151b],['Bianco white',0xf5f5f5]])button(n,()=>paint.color.setHex(c));
+slider('Paint roughness',.05,.8,.19,.01,v=>paint.roughness=v);let rotate=true;button('Toggle turntable',()=>rotate=!rotate);button('Toggle headlights',()=>lamp.emissiveIntensity=lamp.emissiveIntensity?0:3);return(t,dt)=>{if(rotate)car.rotation.y+=dt*.24}
+})}
 function shader(){return world(({scene})=>{const uniforms={time:{value:0},strength:{value:.2}};const m=new THREE.Mesh(new THREE.SphereGeometry(3,96,64),new THREE.ShaderMaterial({uniforms,vertexShader:'uniform float time; uniform float strength; varying vec3 v; void main(){v=position; vec3 p=position+normal*sin(position.y*5.0+time)*strength; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}',fragmentShader:'varying vec3 v; uniform float time; void main(){gl_FragColor=vec4(0.5+0.5*cos(v.xyx*2.0+time+vec3(0.,2.,4.)),1.0);}' }));scene.add(m);slider('Distortion',0,.8,.2,.01,v=>uniforms.strength.value=v);return t=>uniforms.time.value=t})}
 function network(){return world(({scene})=>{const nodes=[];for(let i=0;i<12;i++){const n=mesh(new THREE.BoxGeometry(.8,1.2,.8),0x44ddee);n.position.set(Math.cos(i*Math.PI/6)*5,0,Math.sin(i*Math.PI/6)*5);scene.add(n);nodes.push(n)}const hub=mesh(new THREE.SphereGeometry(1,32,24),0x77ffaa);scene.add(hub);for(const n of nodes){scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([hub.position,n.position]),new THREE.LineBasicMaterial({color:0x557799})))}button('Simulate incident',()=>{nodes[3].material.color.setHex(0xff3344);$('status').textContent='Simulated incident: node 4 flagged'});button('Resolve',()=>{nodes[3].material.color.setHex(0x44ddee);$('status').textContent='Simulation resolved'});return t=>hub.rotation.y=t})}
 function physics(){return world(({scene,isActive})=>{let step=()=>{},dispose=()=>{};import('@dimforge/rapier3d-compat').then(async({default:R})=>{await R.init();if(!isActive())return;const w=new R.World({x:0,y:-9.81,z:0});const floor=mesh(new THREE.BoxGeometry(16,.4,16),0x223344);floor.position.y=-.2;scene.add(floor);w.createCollider(R.ColliderDesc.cuboid(8,.2,8).setTranslation(0,-.2,0));const items=[];const spawn=()=>{if(items.length>=60)return;const b=w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation((Math.random()-.5)*4,5+Math.random()*3,(Math.random()-.5)*4));w.createCollider(R.ColliderDesc.cuboid(.45,.45,.45).setRestitution(.5),b);const m=mesh(new THREE.BoxGeometry(.9,.9,.9),Math.random()*0xffffff);scene.add(m);items.push([b,m])};button('Drop cube',spawn);for(let i=0;i<12;i++)spawn();step=()=>{w.step();for(const [b,m] of items){m.position.copy(b.translation());m.quaternion.copy(b.rotation())}};dispose=()=>w.free()}).catch(e=>{if(isActive())$('status').textContent=e.message});const timer=()=>step();timer.dispose=()=>dispose();return timer})}
@@ -65,7 +97,7 @@ function animation(){const card=document.createElement('div');card.className='de
 const labs=[
 ['Particle waves','Intermediate','Instanced meshes and trigonometric wave functions.','Change the wave formula to create a radial ripple.',particles],
 ['Solar system','Intermediate','Procedural spheres orbit using sine and cosine. Distances are illustrative.','Add a moon with its own orbit.',solar],
-['Product configurator','Advanced','A procedural concept car uses editable material properties.','Replace the block model with a licensed glTF asset.',product],
+['Product configurator','Advanced','An Aventador-inspired procedural supercar uses custom mesh geometry, physical paint and showroom lighting.','Add a licensed glTF supercar model and compare its geometry with the procedural version.',product],
 ['Physics playground','Advanced','Rapier rigid bodies and colliders drive Three.js meshes.','Add a restitution control and compare bounce heights.',physics],
 ['Shader laboratory','Advanced','GLSL vertex displacement and fragment colour calculations run on the GPU.','Change the frequency and colour formula.',shader],
 ['Cyber command centre','Advanced','A simulated network graph displays incident state. No real scanning occurs.','Add a second incident and a status legend.',network],
