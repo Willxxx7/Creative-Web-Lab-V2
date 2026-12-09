@@ -125,14 +125,14 @@ const rainCount=1400,rainPos=new Float32Array(rainCount*6);for(let i=0;i<rainCou
 let tokyo=false,raining=true;
 function cityMode(){gallery.visible=false;floor.visible=true;galleryMode=false;tokyo=!tokyo;night=tokyo;environment();city.visible=tokyo;road.material=tokyo?cityRoad:originalRoad;scene.fog=tokyo?new THREE.FogExp2(0x101523,.025):null;rain.visible=raining;city.rotation.y=roadGroup.rotation.y;city.position.copy(roadGroup.position);if(tokyo){scene.background.setHex(0x101523);scene.environmentIntensity=.65}}
 button('Tokyo night',cityMode);button('Rain on / off',()=>{raining=!raining;rain.visible=raining});
-const gallery=new THREE.Group();scene.add(gallery);gallery.visible=false;
+const gallery=new THREE.Group();scene.add(gallery);gallery.visible=false;gallery.scale.setScalar(2.5);
 let galleryModel=null,galleryMode=false,environmentMap=null;
 const mirror=new Reflector(new THREE.PlaneGeometry(10,100),{textureWidth:1024,textureHeight:1024,color:0x555555});mirror.rotation.x=-Math.PI/2;mirror.position.y=-.009;roadGroup.add(mirror);mirror.visible=false;
 button('Wet road reflections',()=>{mirror.visible=!mirror.visible;road.visible=!mirror.visible});
 const galleryInput=document.createElement('input');galleryInput.type='file';galleryInput.accept='.glb';galleryInput.setAttribute('aria-label','Load showroom gallery GLB');controls.append(galleryInput);
 async function loadGallery(file){const url=file?URL.createObjectURL(file):import.meta.env.BASE_URL+'models/metallic_showroom_gallery.glb';try{const g=await new GLTFLoader().loadAsync(url);if(!isActive())return;if(galleryModel)gallery.remove(galleryModel);galleryModel=g.scene;const b=new THREE.Box3().setFromObject(galleryModel),sz=b.getSize(new THREE.Vector3());galleryModel.scale.multiplyScalar(24/Math.max(sz.x,sz.z));b.setFromObject(galleryModel);const c=b.getCenter(new THREE.Vector3());galleryModel.position.sub(new THREE.Vector3(c.x,b.min.y,c.z));gallery.add(galleryModel);showGallery();}catch(e){if(isActive())$('status').textContent='Gallery unavailable: select metallic_showroom_gallery.glb using the gallery file picker.'}finally{if(file)URL.revokeObjectURL(url)}}
 function showGallery(){if(tokyo)cityMode();night=false;environment();galleryMode=true;gallery.visible=true;floor.visible=false;roadGroup.visible=false;scene.fog=null;scene.environmentIntensity=1.1;orbit.target.set(0,.7,0);camera.position.set(7,3.2,8);orbit.update(); $('status').textContent='Metallic Showroom Gallery — adjust gallery position to clear pillars';}
-slider('Gallery scale',.5,3,1,.05,v=>{gallery.scale.setScalar(v)});
+slider('Gallery scale',.5,4,2.5,.05,v=>{gallery.scale.setScalar(v)});
 slider('Gallery X offset',-15,15,0,.25,v=>{gallery.position.x=v});
 slider('Gallery Z offset',-15,15,0,.25,v=>{gallery.position.z=v});
 slider('Gallery floor height',-5,5,0,.1,v=>{gallery.position.y=v});
