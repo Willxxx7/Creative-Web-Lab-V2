@@ -5,6 +5,7 @@ import './style.css';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -27,14 +28,16 @@ renderer.toneMappingExposure=1.25;
 const composer=new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
 const bloom=new UnrealBloomPass(new THREE.Vector2(1,1),studio?0:.65,.55,1.05);
+const dof=studio?new BokehPass(scene,camera,{focus:8,aperture:.012,maxblur:.008}):null;
+if(dof)composer.addPass(dof);
 composer.addPass(bloom);composer.addPass(new OutputPass());
 slider('Bloom',0,1.8,studio?0:.65,.05,v=>bloom.strength=v);
 const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;
 const pmrem=new THREE.PMREMGenerator(renderer), room=new RoomEnvironment(), env=pmrem.fromScene(room);scene.environment=env.texture;room.dispose();pmrem.dispose();
 scene.add(new THREE.HemisphereLight(studio?0xffffff:0xbdeaff,0x223344,studio?.65:2));const light=new THREE.DirectionalLight(0xffffff,studio?1.2:3);light.position.set(5,10,5);scene.add(light);
 const resize=()=>{renderer.setSize(stage.clientWidth,stage.clientHeight,false);composer.setSize(stage.clientWidth,stage.clientHeight);camera.aspect=stage.clientWidth/stage.clientHeight;camera.updateProjectionMatrix()};const ro=new ResizeObserver(resize);ro.observe(stage);resize();
-let active=true,t=0,last=performance.now(),frames=0,mark=last;const tick=build({scene,camera,orbit,renderer,isActive:()=>active})||(()=>{});
-renderer.setAnimationLoop(now=>{const dt=Math.min((now-last)/1000,.05);last=now;if(!paused){t+=dt;tick(t,dt)}orbit.update();composer.render();frames++;if(now-mark>1000){$('fps').textContent=Math.round(frames*1000/(now-mark))+' FPS';frames=0;mark=now}});
+let active=true,t=0,last=performance.now(),frames=0,mark=last;const tick=build({scene,camera,orbit,renderer,composer,dof,isActive:()=>active})||(()=>{});
+renderer.setAnimationLoop(now=>{const dt=Math.min((now-last)/1000,.05);last=now;if(!paused){t+=dt;tick(t,dt)}orbit.update();tick.beforeRender?.();composer.render();frames++;if(now-mark>1000){$('fps').textContent=Math.round(frames*1000/(now-mark))+' FPS';frames=0;mark=now}});
 return ()=>{active=false;tick.dispose?.();composer.passes.forEach(p=>p.dispose?.());composer.dispose();renderer.setAnimationLoop(null);ro.disconnect();orbit.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material){for(const m of [].concat(o.material))m.dispose()}});env.dispose();renderer.dispose();renderer.domElement.remove()}}
 function mesh(g,c,metal=.2){return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:c,metalness:metal,roughness:.24}))}
 function particles(){return world(({scene,camera,orbit})=>{
@@ -60,9 +63,20 @@ positions[i].lerp(new THREE.Vector3(x,y,z),dt===0?1:Math.min(1,dt*5));dummy.posi
 m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
 tick(0,0);return tick})}
 function solar(){return world(({scene})=>{let speed=1;slider('Orbit speed',0,3,1,.1,v=>speed=v);const sun=mesh(new THREE.SphereGeometry(1.5,48,32),0xffbb55);sun.material.emissive.setHex(0xff7711);scene.add(sun);const planets=Array.from({length:6},(_,i)=>{const p=mesh(new THREE.SphereGeometry(.25+i*.09,32,24),[0x9ca9ba,0xf0a760,0x32aaff,0xe35e44,0xc9a67b,0x8fe6de][i]);scene.add(p);return p});let phase=0;return(t,dt)=>{phase+=dt*speed;planets.forEach((p,i)=>{const r=2.5+i*1.25;p.position.set(Math.cos(phase/(i+1))*r,0,Math.sin(phase/(i+1))*r);p.rotation.y+=dt})}})}
-function product(){return world(({scene,camera,orbit,isActive,renderer})=>{
+function product(){return world(({scene,camera,orbit,isActive,renderer,composer,dof})=>{
 camera.fov=35;camera.updateProjectionMatrix();camera.position.set(4.9,2.1,6.2);orbit.target.set(0,.75,0);renderer.toneMappingExposure=.8;scene.background=new THREE.Color(0x15171b);
 const car=new THREE.Group();scene.add(car);
+let autoFocus=true,manualFocus=8,focusOffset=0;
+const focusPoint=new THREE.Vector3(),viewPoint=new THREE.Vector3();
+function updateFocus(){camera.updateMatrixWorld();car.updateWorldMatrix(true,false);focusPoint.set(0,.75,0);car.localToWorld(focusPoint);viewPoint.copy(focusPoint).applyMatrix4(camera.matrixWorldInverse);dof.uniforms.focus.value=Math.max(.2,(autoFocus?-viewPoint.z:manualFocus)+focusOffset)}
+button('Cinematic depth of field',()=>{dof.enabled=!dof.enabled});
+button('Auto / manual focus',()=>{autoFocus=!autoFocus});
+slider('Focus distance',1,30,8,.1,v=>{manualFocus=v;autoFocus=false});
+slider('Focus offset',-3,3,0,.1,v=>focusOffset=v);
+slider('Lens aperture (blur)',0,.05,.012,.001,v=>dof.uniforms.aperture.value=v);
+slider('Maximum blur',0,.025,.008,.001,v=>dof.uniforms.maxblur.value=v);
+button('Cinematic portrait',()=>{dof.enabled=true;autoFocus=true;focusOffset=0;dof.uniforms.aperture.value=.012;dof.uniforms.maxblur.value=.008});
+button('Sharp inspection',()=>{dof.enabled=false});
 let headlightsOn=true,tailLightsOn=true,headGlow=12,tailGlow=8;
 const beamGroup=new THREE.Group();car.add(beamGroup);
 const beams=[-1,1].map(side=>{const light=new THREE.SpotLight(0xe5efff,0,45,Math.PI/8,.55,2);const target=new THREE.Object3D();const rear=new THREE.PointLight(0xff0022,0,3.5,2);beamGroup.add(light,target,rear);light.target=target;return {light,target,rear,side}});
@@ -183,9 +197,9 @@ let inspect=false;const inspectButton=button('Inspect component',()=>{inspect=!i
 const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let down=null;
 renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
 renderer.domElement.addEventListener('pointerup',e=>{if(!inspect||!imported||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObject(imported,true)[0];if(!hit)return;const m=Array.isArray(hit.object.material)?hit.object.material[hit.face?.materialIndex||0]:hit.object.material;const index=selectedMaterials.indexOf(m);if(index>=0)materialSelect.value=String(index);$('status').textContent='Component: '+(hit.object.name||'Unnamed mesh')+' | Material: '+(m?.name||'Unnamed')});
-button('Screenshot',()=>{const link=document.createElement('a');renderer.render(scene,camera);link.href=renderer.domElement.toDataURL('image/png');link.download='aventador-showroom.png';link.click()});
+button('Screenshot',()=>{const link=document.createElement('a');orbit.update();updateFocus();composer.render();link.href=renderer.domElement.toDataURL('image/png');link.download='aventador-showroom.png';link.click()});
 
-let rotate=false;button('Toggle turntable',()=>rotate=!rotate);button('Toggle headlights',()=>{headlightsOn=!headlightsOn;applyVehicleLights()});button('Toggle tail lights',()=>{tailLightsOn=!tailLightsOn;applyVehicleLights()});slider('Headlight glow',0,25,12,.5,v=>{headGlow=v;applyVehicleLights()});slider('Tail light glow',0,20,8,.5,v=>{tailGlow=v;applyVehicleLights()});slider('Rear light spill',0,80,6,1,v=>{tailPower=v;refreshBeams()});function applyVehicleLights(){refreshBeams();lamp.emissiveIntensity=headlightsOn?headGlow:0;red.emissiveIntensity=tailLightsOn?tailGlow:0;for(const m of selectedMaterials){if(!m.emissive)continue;const front=/LightEmissiveWhite|headlight.*emissive/i.test(m.name),rear=/GlassRedLights|tail.?light|rear.*emissive|brake.?light|LightEmissiveRed/i.test(m.name);if(!front&&!rear)continue;m.emissive.setHex(rear?0xff0022:0xffffff);m.emissiveIntensity=rear?(tailLightsOn?tailGlow:0):(headlightsOn?headGlow:0);m.needsUpdate=true}};return(t,dt)=>{if(rotate)car.rotation.y+=dt*.24;mixer?.update(dt);if(tokyo&&raining){for(let i=0;i<rainPos.length;i+=6){rainPos[i+1]-=dt*11;rainPos[i+4]-=dt*11;if(rainPos[i+1]<0){rainPos[i+1]+=13;rainPos[i+4]+=13}}rainGeo.attributes.position.needsUpdate=true}}
+let rotate=false;button('Toggle turntable',()=>rotate=!rotate);button('Toggle headlights',()=>{headlightsOn=!headlightsOn;applyVehicleLights()});button('Toggle tail lights',()=>{tailLightsOn=!tailLightsOn;applyVehicleLights()});slider('Headlight glow',0,25,12,.5,v=>{headGlow=v;applyVehicleLights()});slider('Tail light glow',0,20,8,.5,v=>{tailGlow=v;applyVehicleLights()});slider('Rear light spill',0,80,6,1,v=>{tailPower=v;refreshBeams()});function applyVehicleLights(){refreshBeams();lamp.emissiveIntensity=headlightsOn?headGlow:0;red.emissiveIntensity=tailLightsOn?tailGlow:0;for(const m of selectedMaterials){if(!m.emissive)continue;const front=/LightEmissiveWhite|headlight.*emissive/i.test(m.name),rear=/GlassRedLights|tail.?light|rear.*emissive|brake.?light|LightEmissiveRed/i.test(m.name);if(!front&&!rear)continue;m.emissive.setHex(rear?0xff0022:0xffffff);m.emissiveIntensity=rear?(tailLightsOn?tailGlow:0):(headlightsOn?headGlow:0);m.needsUpdate=true}};const productTick=(t,dt)=>{if(rotate)car.rotation.y+=dt*.24;mixer?.update(dt);if(tokyo&&raining){for(let i=0;i<rainPos.length;i+=6){rainPos[i+1]-=dt*11;rainPos[i+4]-=dt*11;if(rainPos[i+1]<0){rainPos[i+1]+=13;rainPos[i+4]+=13}}rainGeo.attributes.position.needsUpdate=true}};productTick.beforeRender=updateFocus;return productTick;
 },true)}
 function shader(){return world(({scene})=>{const uniforms={time:{value:0},strength:{value:.2}};const m=new THREE.Mesh(new THREE.SphereGeometry(3,96,64),new THREE.ShaderMaterial({uniforms,vertexShader:'uniform float time; uniform float strength; varying vec3 v; void main(){v=position; vec3 p=position+normal*sin(position.y*5.0+time)*strength; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}',fragmentShader:'varying vec3 v; uniform float time; void main(){gl_FragColor=vec4(0.5+0.5*cos(v.xyx*2.0+time+vec3(0.,2.,4.)),1.0);}' }));scene.add(m);slider('Distortion',0,.8,.2,.01,v=>uniforms.strength.value=v);return t=>uniforms.time.value=t})}
 function network(){return world(({scene})=>{const nodes=[];for(let i=0;i<12;i++){const n=mesh(new THREE.BoxGeometry(.8,1.2,.8),0x44ddee);n.position.set(Math.cos(i*Math.PI/6)*5,0,Math.sin(i*Math.PI/6)*5);scene.add(n);nodes.push(n)}const hub=mesh(new THREE.SphereGeometry(1,32,24),0x77ffaa);scene.add(hub);for(const n of nodes){scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([hub.position,n.position]),new THREE.LineBasicMaterial({color:0x557799})))}button('Simulate incident',()=>{nodes[3].material.color.setHex(0xff3344);$('status').textContent='Simulated incident: node 4 flagged'});button('Resolve',()=>{nodes[3].material.color.setHex(0x44ddee);$('status').textContent='Simulation resolved'});return t=>hub.rotation.y=t})}
