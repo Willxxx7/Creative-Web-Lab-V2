@@ -131,12 +131,13 @@ const mirror=new Reflector(new THREE.PlaneGeometry(10,100),{textureWidth:1024,te
 button('Wet road reflections',()=>{mirror.visible=!mirror.visible;road.visible=!mirror.visible});
 const galleryInput=document.createElement('input');galleryInput.type='file';galleryInput.accept='.glb';galleryInput.setAttribute('aria-label','Load showroom gallery GLB');controls.append(galleryInput);
 async function loadGallery(file){const url=file?URL.createObjectURL(file):import.meta.env.BASE_URL+'models/metallic_showroom_gallery.glb';try{const g=await new GLTFLoader().loadAsync(url);if(!isActive())return;if(galleryModel)gallery.remove(galleryModel);galleryModel=g.scene;const b=new THREE.Box3().setFromObject(galleryModel),sz=b.getSize(new THREE.Vector3());galleryModel.scale.multiplyScalar(24/Math.max(sz.x,sz.z));b.setFromObject(galleryModel);const c=b.getCenter(new THREE.Vector3());galleryModel.position.sub(new THREE.Vector3(c.x,b.min.y,c.z));gallery.add(galleryModel);showGallery();}catch(e){if(isActive())$('status').textContent='Gallery unavailable: select metallic_showroom_gallery.glb using the gallery file picker.'}finally{if(file)URL.revokeObjectURL(url)}}
-function showGallery(){if(tokyo)cityMode();night=false;environment();galleryMode=true;gallery.visible=true;floor.visible=false;roadGroup.visible=false;scene.fog=null;scene.environmentIntensity=1.1;orbit.target.set(0,.7,0);camera.position.set(7,3.2,8);orbit.update(); $('status').textContent='Metallic Showroom Gallery — adjust gallery position to clear pillars';}
+function frameGalleryCar(){orbit.target.set(0,.7,0);camera.position.set(5.8,2.5,6.5);orbit.maxPolarAngle=Math.PI/2-.06;orbit.minDistance=3;orbit.maxDistance=18;orbit.update()}
+function showGallery(){if(tokyo)cityMode();night=false;environment();galleryMode=true;gallery.visible=true;floor.visible=true;roadGroup.visible=false;scene.fog=null;scene.environmentIntensity=1.1;frameGalleryCar();$('status').textContent='Metallic Showroom Gallery — floor aligned to vehicle ground plane';}
 slider('Gallery scale',.5,4,2.5,.05,v=>{gallery.scale.setScalar(v)});
 slider('Gallery X offset',-15,15,0,.25,v=>{gallery.position.x=v});
 slider('Gallery Z offset',-15,15,0,.25,v=>{gallery.position.z=v});
-slider('Gallery floor height',-5,5,0,.1,v=>{gallery.position.y=v});
-button('Reset gallery camera',()=>{orbit.target.set(0,.7,0);camera.position.set(7,3.2,8);orbit.update()});
+slider('Gallery floor height',-5,0,0,.1,v=>{gallery.position.y=v});
+button('Reset gallery camera',frameGalleryCar);
 galleryInput.onchange=()=>{if(galleryInput.files[0])loadGallery(galleryInput.files[0])};
 button('Metallic gallery',()=>{if(galleryModel)showGallery();else loadGallery(null)});
 button('Return to studio',()=>{galleryMode=false;gallery.visible=false;floor.visible=true;if(tokyo)cityMode();night=false;environment()});
