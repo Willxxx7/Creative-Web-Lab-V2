@@ -1,0 +1,1 @@
+import {test,expect} from 'vitest';import {wave,clamp} from '../src/math.js';test('zero amplitude',()=>expect(wave(2,3,4,0,1)).toBe(0));test('wave bounded',()=>expect(Math.abs(wave(2,3,4,2,1))).toBeLessThanOrEqual(2));test('clamp',()=>expect(clamp(9,0,3)).toBe(3));
