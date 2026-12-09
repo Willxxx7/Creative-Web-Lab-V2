@@ -61,7 +61,7 @@ function solar(){return world(({scene})=>{let speed=1;slider('Orbit speed',0,3,1
 function product(){return world(({scene,camera,orbit,isActive,renderer})=>{
 camera.fov=35;camera.updateProjectionMatrix();camera.position.set(4.9,2.1,6.2);orbit.target.set(0,.75,0);renderer.toneMappingExposure=.8;scene.background=new THREE.Color(0x15171b);
 const car=new THREE.Group();scene.add(car);
-let headlightsOn=true;
+let headlightsOn=false;
 const beamGroup=new THREE.Group();car.add(beamGroup);
 const beams=[-1,1].map(side=>{const light=new THREE.SpotLight(0xe5efff,0,32,Math.PI/7,.85,2);const target=new THREE.Object3D();beamGroup.add(light,target);light.target=target;return {light,target,side}});
 function aimBeams(axis='x',sign=-1){for(const {light,target,side} of beams){light.position.set(axis==='x'?sign*2.35:side*.78,.62,axis==='x'?side*.78:sign*2.35);target.position.set(axis==='x'?sign*10:side*.95,-.02,axis==='x'?side*.95:sign*10)}}
@@ -106,7 +106,7 @@ const marking=new THREE.MeshStandardMaterial({color:0xc4c4b5,roughness:.85});
 function stripe(x,z,w,l){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,l),marking);m.rotation.x=-Math.PI/2;m.position.set(x,-.006,z);roadGroup.add(m)}
 stripe(-4.7,0,.12,100);stripe(4.7,0,.12,100);for(let z=-48;z<50;z+=7)stripe(0,z,.13,3);
 const studioLights=scene.children.filter(o=>o.isLight);const studioIntensities=studioLights.map(o=>o.intensity);
-let night=true;
+let night=false;
 function environment(){roadGroup.visible=night;floor.material.color.setHex(night?0x111317:0x25272b);scene.background.setHex(night?0x080b12:0x15171b);scene.environmentIntensity=night?.45:1;studioLights.forEach((l,i)=>l.intensity=studioIntensities[i]*(night?.25:1));renderer.toneMappingExposure=night?1:.8;for(const l of accentLights)l.intensity=night?0:8;}
 const accentLights=[];
 button('Night road / studio',()=>{night=!night;environment()});
@@ -126,7 +126,22 @@ async function loadCar(file){const url=file?URL.createObjectURL(file):import.met
 input.onchange=()=>{if(input.files[0])loadCar(input.files[0])};
 loadCar(null);
 for(const [n,c] of [['Orange',0xff8500],['Green',0x79e000],['Yellow',0xffd000],['Red',0xe51c30],['Black',0x15151b],['White',0xf5f5f5]])button('Imported '+n,()=>{if(materialSelect.value!=='')(()=>{const m=selectedMaterials[+materialSelect.value];if(m){if(bodyMaterials().includes(m))setPaint(c);else m.color.setHex(c)}})()});
-button('Solid orange paint',()=>setPaint(0xff7900));button('Restore livery',()=>{for(const m of bodyMaterials()){const p=m.userData.originalPaint;if(p){m.map=p.map;m.metalnessMap=p.metalnessMap;m.roughnessMap=p.roughnessMap;m.color.copy(p.color);m.metalness=p.metalness;m.roughness=p.roughness;m.needsUpdate=true}}});button('Front view',()=>gsap.to(camera.position,{x:-6,y:2,z:3,duration:1}));button('Rear view',()=>gsap.to(camera.position,{x:6,y:2,z:3,duration:1}));button('Full screen',()=>stage.requestFullscreen?.());
+button('Solid orange paint',()=>setPaint(0xff7900));button('Restore livery',()=>{for(const m of bodyMaterials()){const p=m.userData.originalPaint;if(p){m.map=p.map;m.metalnessMap=p.metalnessMap;m.roughnessMap=p.roughnessMap;m.color.copy(p.color);m.metalness=p.metalness;m.roughness=p.roughness;m.needsUpdate=true}}});button('Front view',()=>view(0));button('Rear view',()=>view(Math.PI));button('Full screen',()=>stage.requestFullscreen?.());
+const panel=document.createElement('div');panel.style.cssText='display:flex;flex-wrap:wrap;gap:12px;align-items:center;width:100%;padding:12px 0';controls.append(panel);
+function picker(label,initial,apply){const l=document.createElement('label');l.textContent=label+' ';const i=document.createElement('input');i.type='color';i.value=initial;i.oninput=()=>apply(new THREE.Color(i.value));l.append(i);panel.append(l)}
+picker('Body paint','#ff7900',c=>setPaint(c.getHex()));
+picker('Alloy wheels','#30343a',c=>{for(const m of selectedMaterials.filter(m=>/^JANTE(?:\\.\\d+)?$/i.test(m.name))){m.color.copy(c);m.map=null;m.needsUpdate=true}});
+picker('Brake callipers','#e51c30',c=>{for(const m of selectedMaterials.filter(m=>/^CARROSSERIE(?:\\.\\d+)?$/i.test(m.name))){m.color.copy(c);m.needsUpdate=true}});
+for(const [name,v] of [['Gloss',.12],['Satin',.4],['Matt',.75]])button(name,()=>{for(const m of bodyMaterials()){m.roughnessMap=null;m.roughness=v;m.needsUpdate=true}});
+let cameraTween=null;
+function view(angle,height=2.1,distance=7.4){const front=beamAxis==='x'?new THREE.Vector3(beamSign,0,0):new THREE.Vector3(0,0,beamSign);front.applyAxisAngle(new THREE.Vector3(0,1,0),car.rotation.y+angle);cameraTween?.kill();cameraTween=gsap.to(camera.position,{x:front.x*distance,y:height,z:front.z*distance,duration:1.2,ease:'power2.inOut'})}
+button('Front three-quarter',()=>view(Math.PI/4));button('Side profile',()=>view(Math.PI/2));button('Rear three-quarter',()=>view(Math.PI*3/4));button('Overhead',()=>view(Math.PI/4,8,3));
+let inspect=false;const inspectButton=button('Inspect component',()=>{inspect=!inspect;inspectButton.textContent=inspect?'Exit inspection':'Inspect component';$('status').textContent=inspect?'Click any visible part to identify its material.':'Inspection off.'});
+const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(!inspect||!imported||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObject(imported,true)[0];if(!hit)return;const m=Array.isArray(hit.object.material)?hit.object.material[hit.face?.materialIndex||0]:hit.object.material;const index=selectedMaterials.indexOf(m);if(index>=0)materialSelect.value=String(index);$('status').textContent='Component: '+(hit.object.name||'Unnamed mesh')+' | Material: '+(m?.name||'Unnamed')});
+button('Screenshot',()=>{const link=document.createElement('a');renderer.render(scene,camera);link.href=renderer.domElement.toDataURL('image/png');link.download='aventador-showroom.png';link.click()});
+
 let rotate=false;button('Toggle turntable',()=>rotate=!rotate);button('Toggle headlights',()=>{headlightsOn=!headlightsOn;refreshBeams();lamp.emissiveIntensity=headlightsOn?3:0;for(const m of selectedMaterials.filter(m=>m.emissive&&/LightEmissiveWhite|headlight.*emissive/i.test(m.name))){m.emissive.setHex(0xffffff);m.emissiveIntensity=headlightsOn?2:0}});return(t,dt)=>{if(rotate)car.rotation.y+=dt*.24;mixer?.update(dt)}
 },true)}
 function shader(){return world(({scene})=>{const uniforms={time:{value:0},strength:{value:.2}};const m=new THREE.Mesh(new THREE.SphereGeometry(3,96,64),new THREE.ShaderMaterial({uniforms,vertexShader:'uniform float time; uniform float strength; varying vec3 v; void main(){v=position; vec3 p=position+normal*sin(position.y*5.0+time)*strength; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}',fragmentShader:'varying vec3 v; uniform float time; void main(){gl_FragColor=vec4(0.5+0.5*cos(v.xyx*2.0+time+vec3(0.,2.,4.)),1.0);}' }));scene.add(m);slider('Distortion',0,.8,.2,.01,v=>uniforms.strength.value=v);return t=>uniforms.time.value=t})}
